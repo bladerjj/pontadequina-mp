@@ -1,0 +1,1598 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Ponta de Quina - Multiplayer</title>
+    <!-- Add socket.io client -->
+    <script src="https://cdn.socket.io/4.7.5/socket.io.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.6.0/dist/confetti.browser.min.js"></script>
+    <style>
+      /* Keeping original styles */
+      :root {
+        --bg-gradient: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        --container-bg: #162a10;
+        --table-bg: #234219;
+        --table-border: 2px solid #335926;
+        --brand-color: #2d5016;
+        --btn-primary-bg: linear-gradient(to bottom, #4caf50, #2e7d32);
+        --btn-primary-border: 1px solid #1b5e20;
+        --stock-info-color: #2d5016;
+      }
+      body.theme-classico {
+        --bg-gradient: linear-gradient(135deg, #1e3c72 0%, #2a5298 100%);
+        --container-bg: #162a10;
+        --table-bg: #234219;
+        --table-border: 2px solid #335926;
+        --brand-color: #2d5016;
+        --btn-primary-bg: linear-gradient(to bottom, #4caf50, #2e7d32);
+        --btn-primary-border: 1px solid #1b5e20;
+        --stock-info-color: #2d5016;
+      }
+      body.theme-noturno {
+        --bg-gradient: linear-gradient(135deg, #0f172a 0%, #1e293b 100%);
+        --container-bg: #090d16;
+        --table-bg: #111827;
+        --table-border: 2px solid #374151;
+        --brand-color: #3b82f6;
+        --btn-primary-bg: linear-gradient(to bottom, #3b82f6, #1d4ed8);
+        --btn-primary-border: 1px solid #1e40af;
+        --stock-info-color: #3b82f6;
+      }
+      body.theme-madeira {
+        --bg-gradient: linear-gradient(135deg, #4a2810 0%, #7c4a1b 100%);
+        --container-bg: #2e1a0c;
+        --table-bg: #5c381c;
+        --table-border: 2px solid #82522c;
+        --brand-color: #8b5a2b;
+        --btn-primary-bg: linear-gradient(to bottom, #d97706, #b45309);
+        --btn-primary-border: 1px solid #92400e;
+        --stock-info-color: #5c381c;
+      }
+      * { margin: 0; padding: 0; box-sizing: border-box; }
+      body {
+        font-family: "Segoe UI", Tahoma, Geneva, Verdana, sans-serif;
+        background: var(--bg-gradient);
+        min-height: 100vh;
+        display: flex;
+        justify-content: center;
+        align-items: center;
+        padding: 10px;
+        overflow: hidden;
+        transition: background 0.5s ease;
+      }
+      .game-container {
+        background: var(--container-bg);
+        border-radius: 20px;
+        padding: 20px;
+        box-shadow: 0 15px 50px rgba(0,0,0,0.8), inset 0 0 20px rgba(0,0,0,1);
+        max-width: 1400px;
+        width: 100%;
+        height: 95vh;
+        display: grid;
+        gap: 15px;
+        grid-template-columns: 180px 90px 1fr 90px 220px;
+        grid-template-rows: 90px 1fr 100px 55px;
+        grid-template-areas:
+          "scores cpu1-col cpu-hand    cpu3-col log"
+          "scores cpu1-col table       cpu3-col log"
+          "scores cpu1-col player-hand cpu3-col log"
+          "scores cpu1-col controls    cpu3-col log";
+        transition: background 0.5s ease;
+      }
+      .left-scoreboard { grid-area: scores; background: rgba(0,0,0,0.3); padding: 15px 10px; border-radius: 10px; display: flex; flex-direction: column; gap: 8px; }
+      .score-divider { border-top: 1px solid rgba(255,255,255,0.2); margin: 4px 0; border-bottom: none; }
+      .score-section-title { font-size: 11px; font-weight: bold; color: #ffd700; text-align: center; }
+      .score-panel { text-align: center; color: white; }
+      .score-panel h3 { font-size: 13px; margin-bottom: 2px; }
+      .score-bar-container { display: flex; align-items: center; justify-content: center; gap: 8px; }
+      .score-bar { width: 100px; background: rgba(255,255,255,0.2); border-radius: 5px; height: 14px; }
+      .score-bar-fill { background: linear-gradient(to right, #4caf50, #81c784); border-radius: 5px; height: 100%; width: 0%; transition: width 0.5s; }
+      .score-bar-fill.player { background: linear-gradient(to right, #2196f3, #64b5f6); }
+      .score-value { font-size: 20px; font-weight: bold; min-width: 36px; text-align: left; }
+      .round-points { font-size: 28px; font-weight: bold; color: #ffd700; text-shadow: 2px 2px 4px rgba(0,0,0,0.5); }
+      .cpu-hand, .player-hand { display: flex; justify-content: center; gap: 6px; flex-wrap: wrap; align-items: center; perspective: 1000px; }
+      .cpu-hand { grid-area: cpu-hand; }
+      .player-hand { grid-area: player-hand; }
+      .table-area {
+        grid-area: table; background: var(--table-bg); border-radius: 15px; padding: 10px;
+        display: flex; align-items: center; justify-content: center; position: relative; overflow: hidden;
+        box-shadow: inset 0 0 30px rgba(0,0,0,0.6), 0 5px 15px rgba(0,0,0,0.3); border: var(--table-border);
+        background-image: radial-gradient(circle, rgba(255,255,255,0.05) 1px, transparent 1px);
+        background-size: 15px 15px; transition: background 0.5s ease, border 0.5s ease;
+      }
+      .table-pieces { position: absolute; left: 50%; top: 50%; width: 0; height: 0; }
+      .domino {
+        width: 46px; height: 92px; background: #fdfbf7; border-radius: 8px; display: flex; flex-direction: column; cursor: pointer; position: relative;
+        border: 1px solid #e0e0e0; border-bottom: 3px solid #b0b0b0; border-right: 2px solid #b0b0b0;
+        box-shadow: 2px 4px 8px rgba(0,0,0,0.4), inset 0 0 10px rgba(0,0,0,0.05);
+        transition: transform 0.3s cubic-bezier(0.25, 0.8, 0.25, 1), box-shadow 0.3s ease;
+      }
+      .domino:hover:not(.disabled):not(.back):not(.table-piece) { transform: translateY(-10px) scale(1.05) !important; box-shadow: 4px 10px 20px rgba(0,0,0,0.5); z-index: 10; }
+      .domino.selected { transform: translateY(-15px) scale(1.1) !important; box-shadow: 0 10px 25px rgba(255,215,0,0.6); border-color: #ffd700; z-index: 10; }
+      .domino.horizontal { width: 92px; height: 46px; flex-direction: row; border-bottom: 2px solid #b0b0b0; border-right: 3px solid #b0b0b0; }
+      .domino.table-piece { width: 32px; height: 64px; border-bottom: 2px solid #b0b0b0; border-right: 1px solid #b0b0b0; box-shadow: 2px 3px 6px rgba(0,0,0,0.5); cursor: default; }
+      .domino.horizontal.table-piece { width: 64px; height: 32px; }
+      .domino.table-piece.horizontal { width: 64px; height: 32px; border-bottom: 1px solid #b0b0b0; border-right: 2px solid #b0b0b0; }
+      .domino.back { background: repeating-linear-gradient(45deg, #654321, #654321 8px, #8b4513 8px, #8b4513 16px); border: 1px solid #4a2f15; border-bottom: 3px solid #3d2510; border-right: 2px solid #3d2510; cursor: default; }
+      .domino.disabled { opacity: 0.3; cursor: not-allowed; filter: grayscale(1) brightness(0.6); }
+      .domino-half { flex: 1; display: flex; align-items: center; justify-content: center; position: relative; }
+      .domino::after { content: ""; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); width: 5px; height: 5px; background: #444; border-radius: 50%; box-shadow: 0 1px 1px rgba(255,255,255,0.8); z-index: 2; }
+      .domino.table-piece::after { width: 3px; height: 3px; }
+      .domino.back::after, .domino.back::before { display: none !important; }
+      .domino::before { content: ""; position: absolute; top: 50%; left: 10%; right: 10%; height: 1.5px; background: #bbb; transform: translateY(-50%); box-shadow: 0 1px 1px rgba(255,255,255,0.8); }
+      .domino.horizontal::before { top: 10%; bottom: 10%; left: 50%; right: auto; width: 1.5px; height: 80%; transform: translateX(-50%); }
+      .pip { width: 9px; height: 9px; border-radius: 50%; position: absolute; box-shadow: inset 1px 1px 3px rgba(0,0,0,0.6), 0.5px 0.5px 0.5px rgba(255,255,255,0.9); }
+      .domino.table-piece .pip { width: 6px; height: 6px; }
+      .controls { grid-area: controls; display: flex; justify-content: center; gap: 15px; }
+      button { padding: 10px 25px; font-size: 15px; border: var(--btn-primary-border); border-radius: 8px; cursor: pointer; background: var(--btn-primary-bg); color: white; font-weight: bold; text-shadow: 1px 1px 2px rgba(0,0,0,0.5); transition: all 0.3s ease; box-shadow: 0 3px 10px rgba(0,0,0,0.3); }
+      button:hover:not(:disabled) { transform: translateY(-2px); box-shadow: 0 5px 15px rgba(0,0,0,0.4); }
+      button:disabled { background: #666; border-color: #444; cursor: not-allowed; opacity: 0.5; }
+      .position-buttons { display: none; gap: 10px; width: 100%; max-width: 400px; justify-content: center; }
+      .position-buttons.active { display: flex; animation: popIn 0.3s; }
+      @keyframes popIn { 0% { transform: scale(0.8); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+      .position-btn { background: linear-gradient(to bottom, #ffd700, #daa520); color: #2d5016; border: 1px solid #b8860b; text-shadow: none; flex: 1 1 0px; min-width: 0; white-space: nowrap; }
+      .position-btn.cancel-pos { background: #c0392b !important; color: white !important; border-color: #922b21 !important; text-shadow: none !important; }
+      .log { flex: 1; padding: 10px; color: white; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+      .log-label { font-size: 11px; font-weight: bold; color: #ffd700; text-align: center; padding-bottom: 6px; border-bottom: 1px solid rgba(255,255,255,0.2); margin-bottom: 4px; }
+      .log-entry { padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.1); font-size: 12px; }
+      .log-entry.score { color: #ffd700; font-weight: bold; }
+      .stock-pile { position: absolute; top: 10px; right: 10px; background: rgba(255,255,255,0.9); padding: 8px 10px; border-radius: 10px; box-shadow: 0 4px 10px rgba(0,0,0,0.3); display: flex; flex-direction: column; align-items: center; gap: 5px; z-index: 100; }
+      .stock-info { font-weight: bold; color: var(--stock-info-color); font-size: 11px; transition: color 0.5s ease; text-align: center; user-select: none; }
+      .stock-tile-stack { position: relative; width: 24px; height: 48px; cursor: pointer; transition: transform 0.2s ease; }
+      .stock-tile-stack:hover { transform: translateY(-2px); }
+      .stock-tile-stack .tile-shadow { position: absolute; width: 100%; height: 100%; border-radius: 3px; transition: transform 0.2s ease; }
+      .stock-tile-stack .tile-shadow:nth-child(1) { background: #4a2f15; border: 1px solid #321e0d; transform: translate(3px, 3px); z-index: 1; }
+      .stock-tile-stack .tile-shadow:nth-child(2) { background: #5c381c; border: 1px solid #3e2410; transform: translate(1.5px, 1.5px); z-index: 2; }
+      .stock-tile-stack .tile-shadow:nth-child(3) { background: repeating-linear-gradient(45deg, #654321, #654321 6px, #8b4513 6px, #8b4513 12px); border: 1px solid #4a2f15; border-bottom: 2px solid #3d2510; border-right: 1.5px solid #3d2510; transform: translate(0, 0); z-index: 3; box-shadow: 1px 2px 4px rgba(0,0,0,0.4); }
+      .left-player-hand { grid-area: cpu1-col; }
+      .right-player-hand { grid-area: cpu3-col; }
+      .left-player-hand, .right-player-hand { background: rgba(0,0,0,0.2); border-radius: 10px; padding: 10px 5px; display: flex; flex-direction: column; gap: 6px; align-items: center; overflow: hidden; }
+      .left-player-hand.hidden, .right-player-hand.hidden { display: none; }
+      #botsRow { display: contents; }
+      .side-player-label { color: white; font-size: 12px; font-weight: bold; text-align: center; margin-bottom: 5px; writing-mode: vertical-rl; }
+      .overlay, .welcome-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.85); display: none; align-items: center; justify-content: center; z-index: 2000; }
+      .overlay.active, .welcome-overlay.active { display: flex; }
+      .welcome-overlay { background: var(--bg-gradient); flex-direction: column; transition: background 0.5s ease; }
+      .modal, .welcome-modal { background: white; border-radius: 20px; padding: 20px 20px; text-align: center; max-width: 500px; width: 95%; max-height: 95vh; overflow-y: auto; box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+      .modal h2, .welcome-modal h1 { color: var(--brand-color); margin-bottom: 8px; font-size: 24px; transition: color 0.5s ease; }
+      .welcome-modal h1, .modal h2, .rules-section h3, #rulesOverlay h2, #historyOverlay h2 { color: var(--brand-color) !important; transition: color 0.5s ease; }
+      .mode-btn.selected, .score-btn.selected, .theme-select-btn.selected { background: var(--brand-color) !important; color: white !important; border-color: var(--brand-color) !important; }
+      .theme-buttons { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+      .theme-select-btn { flex: 1; padding: 8px 8px; border: 2px solid transparent; border-radius: 10px; cursor: pointer; background: #f5f5f5; font-weight: bold; transition: all 0.2s; font-size: 13px; color: #444; }
+      .theme-select-btn.selected { background: var(--brand-color); color: white; border-color: var(--brand-color); }
+      .modal p { font-size: 16px; color: #333; }
+      .modal .bonus { color: #ffd700; font-weight: bold; font-size: 24px; margin: 20px 0; }
+      .mode-buttons { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+      .mode-btn { flex: 1; padding: 8px 8px; background: #f5f5f5; color: #444; border: 2px solid transparent; border-radius: 10px; cursor: pointer; font-weight: bold; transition: all 0.2s; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+      .mode-btn.selected { background: #4caf50; color: white; border-color: #388e3c; }
+      .mode-section-label { font-size: 12px; font-weight: bold; color: #777; margin-bottom: 6px; text-transform: uppercase; margin-top: 10px; }
+      .difficulty-buttons, .score-target-buttons { display: flex; gap: 10px; justify-content: center; margin-bottom: 12px; }
+      .diff-btn, .score-btn { flex: 1; padding: 8px 8px; border: 2px solid transparent; border-radius: 10px; cursor: pointer; background: #f5f5f5; font-weight: bold; transition: all 0.2s; }
+      .diff-btn.selected, .score-btn.selected { background: #4caf50; color: white; border-color: #388e3c; }
+      .floating-controls { position: fixed; bottom: 20px; right: 20px; z-index: 1000; display: flex; flex-direction: column-reverse; align-items: center; gap: 12px; }
+      .floating-menu { display: flex; flex-direction: column-reverse; gap: 12px; opacity: 0; visibility: hidden; transform: translateY(20px); transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1); pointer-events: none; }
+      .floating-controls:hover .floating-menu, .floating-controls.active .floating-menu { opacity: 1; visibility: visible; transform: translateY(0); pointer-events: auto; }
+      .floating-main-btn { width: 56px; height: 56px; font-size: 24px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; background: linear-gradient(to bottom, #424242, #212121); color: white; border: 1px solid #616161; box-shadow: 0 4px 12px rgba(0,0,0,0.5); transition: all 0.2s ease; padding: 0; z-index: 2; }
+      .floating-main-btn:hover { transform: scale(1.05); box-shadow: 0 6px 16px rgba(0,0,0,0.6); }
+      .floating-btn { width: 46px; height: 46px; font-size: 20px; border-radius: 50%; cursor: pointer; display: flex; align-items: center; justify-content: center; box-shadow: 0 4px 12px rgba(0,0,0,0.4); transition: all 0.2s ease; border: 1px solid transparent; padding: 0; }
+      .floating-btn:hover { transform: translateY(-2px) scale(1.05); box-shadow: 0 6px 16px rgba(0,0,0,0.5); }
+      .floating-btn.exit { background: linear-gradient(to bottom, #d32f2f, #c62828); color: white; border-color: #b71c1c; }
+      .floating-btn.theme { background: linear-gradient(to bottom, #9c27b0, #673ab7); color: white; border-color: #4a148c; }
+      
+      @media (max-width: 768px) {
+        body { padding: 0; align-items: stretch; height: 100dvh; overflow: hidden; }
+        .game-container { display: flex; flex-direction: column; height: 100dvh; max-height: 100dvh; padding: 6px; padding-bottom: 20px; gap: 6px; overflow-y: auto; border-radius: 0; }
+        .left-scoreboard { order: 1; display: flex !important; flex-direction: row !important; flex-wrap: nowrap !important; justify-content: space-between !important; align-items: center !important; padding: 4px 8px !important; gap: 4px !important; background: rgba(0,0,0,0.4) !important; border-radius: 8px !important; height: auto !important; width: 100% !important; }
+        .score-divider { display: none !important; }
+        .score-section-title { display: none !important; }
+        .score-panel { display: flex !important; flex-direction: row !important; align-items: center !important; gap: 4px !important; }
+        .score-panel h3 { font-size: 10px !important; margin-bottom: 0 !important; color: #fff !important; }
+        .score-bar-container { display: flex !important; align-items: center !important; gap: 4px !important; }
+        .score-bar { width: 35px !important; height: 8px !important; background: rgba(255,255,255,0.15) !important; }
+        .score-value { font-size: 11px !important; min-width: auto !important; font-weight: bold !important; color: #ffd700 !important; }
+        .round-score-display { display: inline-flex !important; align-items: center !important; }
+        .round-points { font-size: 13px !important; text-shadow: none !important; }
+        #botsRow { order: 2; display: flex !important; flex-direction: row !important; width: 100% !important; gap: 6px !important; height: auto !important; margin-top: 2px !important; }
+        .left-player-hand, .cpu-hand, .right-player-hand { flex: 1 !important; background: rgba(0,0,0,0.3) !important; border: 1px solid rgba(255,255,255,0.1) !important; border-radius: 8px !important; padding: 4px !important; height: auto !important; min-height: 44px !important; display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; justify-content: center !important; align-content: flex-start !important; gap: 2px !important; overflow: hidden !important; }
+        .left-player-hand.hidden, .right-player-hand.hidden { display: none !important; }
+        #botsRow .domino { width: 16px !important; height: 32px !important; border-radius: 3px !important; border-width: 1px !important; border-bottom-width: 1.5px !important; border-right-width: 1.2px !important; box-shadow: 1px 2px 4px rgba(0,0,0,0.3) !important; margin: 1px !important; }
+        #botsRow .domino .pip { width: 3px !important; height: 3px !important; box-shadow: none !important; }
+        #botsRow .domino::before { height: 0.8px !important; box-shadow: none !important; }
+        #botsRow .domino::after { width: 2px !important; height: 2px !important; box-shadow: none !important; }
+        .side-player-label, #cpu2NameLabel { writing-mode: horizontal-tb !important; width: 100% !important; margin-bottom: 2px !important; font-size: 9px !important; text-align: center !important; position: static !important; transform: none !important; color: rgba(255,255,255,0.8) !important; order: -1 !important; }
+        .table-area { order: 3; flex: 1 !important; min-height: 100px !important; padding: 4px !important; border-radius: 12px !important; margin-top: 2px !important; }
+        .player-hand { order: 4; display: flex !important; flex-direction: row !important; flex-wrap: wrap !important; justify-content: center !important; gap: 3px !important; padding: 4px 0 !important; height: auto !important; margin-top: 2px !important; }
+        .player-hand .domino { width: 30px !important; height: 60px !important; border-radius: 4px !important; box-shadow: 2px 3px 6px rgba(0,0,0,0.4) !important; }
+        .player-hand .domino.horizontal { width: 60px !important; height: 30px !important; }
+        .player-hand .domino .pip { width: 5px !important; height: 5px !important; }
+        .controls { order: 5; flex-wrap: nowrap !important; gap: 6px !important; width: 100% !important; justify-content: center !important; padding: 4px 0 !important; margin-top: 2px !important; }
+        .controls button { padding: 6px 12px !important; font-size: 12px !important; border-radius: 6px !important; flex: 1 !important; max-width: 140px !important; }
+        .controls .position-btn { padding: 6px 4px !important; font-size: 11px !important; border-radius: 6px !important; flex: 1 !important; max-width: none !important; }
+        #rightSidebarPanel { display: flex !important; order: 6; flex: 1; min-height: 150px; max-height: 200px; margin-top: 5px; }
+      }
+      .room-item {
+        background: #f1f1f1;
+        padding: 10px;
+        margin-bottom: 8px;
+        border-radius: 8px;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        color: #333;
+      }
+      .room-item button {
+        padding: 6px 12px;
+        font-size: 12px;
+      }
+      .input-field {
+        width: 100%;
+        padding: 10px;
+        margin-bottom: 12px;
+        border: 1px solid #ccc;
+        border-radius: 8px;
+        font-size: 14px;
+      }
+      .right-panel {
+        grid-area: log;
+        background: rgba(0,0,0,0.3);
+        border-radius: 10px;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        border: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .panel-tabs {
+        display: flex;
+        background: rgba(0, 0, 0, 0.4);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.1);
+      }
+      .panel-tab-btn {
+        flex: 1;
+        background: transparent;
+        border: none;
+        padding: 8px 12px;
+        font-size: 11px;
+        font-weight: bold;
+        color: #aaa;
+        cursor: pointer;
+        border-radius: 0;
+        box-shadow: none;
+        text-shadow: none;
+        transition: all 0.2s;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 6px;
+      }
+      .panel-tab-btn:hover {
+        background: rgba(255, 255, 255, 0.05);
+        color: #fff;
+        transform: none;
+        box-shadow: none;
+      }
+      .panel-tab-btn.active {
+        color: var(--brand-color);
+        background: rgba(255, 255, 255, 0.1);
+        border-bottom: 2px solid var(--brand-color);
+      }
+      .panel-content {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        position: relative;
+      }
+      .chat-container {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+        overflow: hidden;
+        padding: 8px;
+        gap: 8px;
+      }
+      .chat-container.hidden {
+        display: none !important;
+      }
+      .chat-messages {
+        flex: 1;
+        overflow-y: auto;
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        padding-right: 4px;
+      }
+      .chat-msg {
+        background: rgba(255, 255, 255, 0.07);
+        border-radius: 8px;
+        padding: 6px 10px;
+        font-size: 12px;
+        color: #fff;
+        word-break: break-word;
+        max-width: 90%;
+        align-self: flex-start;
+      }
+      .chat-msg.me {
+        background: rgba(76, 175, 80, 0.25);
+        border: 1px solid rgba(76, 175, 80, 0.4);
+        align-self: flex-end;
+      }
+      .chat-msg-sender {
+        font-weight: bold;
+        font-size: 10px;
+        color: #ffd700;
+        margin-bottom: 2px;
+        display: flex;
+        justify-content: space-between;
+        gap: 8px;
+      }
+      .chat-msg.me .chat-msg-sender {
+        color: #a5d6a7;
+      }
+      .chat-msg-text {
+        line-height: 1.4;
+      }
+      .chat-system-msg {
+        font-size: 11px;
+        color: #aaa;
+        text-align: center;
+        font-style: italic;
+        margin: 4px 0;
+      }
+      .chat-input-area {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+      }
+      .chat-input-area input {
+        flex: 1;
+        height: 32px;
+        background: rgba(255, 255, 255, 0.1);
+        border: 1px solid rgba(255, 255, 255, 0.2);
+        border-radius: 6px;
+        padding: 0 10px;
+        color: white;
+        font-size: 12px;
+        outline: none;
+      }
+      .chat-input-area input:focus {
+        border-color: #ffd700;
+        background: rgba(255, 255, 255, 0.15);
+      }
+      .chat-input-area button {
+        width: 34px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 13px;
+        border-radius: 6px;
+        box-shadow: none;
+        text-shadow: none;
+        background: var(--btn-primary-bg);
+        border: var(--btn-primary-border);
+        flex-shrink: 0;
+        padding: 0;
+      }
+      .chat-badge {
+        background: #e74c3c;
+        color: white;
+        border-radius: 10px;
+        padding: 1px 5px;
+        font-size: 9px;
+        font-weight: bold;
+      }
+      .chat-badge.hidden {
+        display: none;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- LOBBY OVERLAY -->
+    <div class="welcome-overlay active" id="welcomeOverlay">
+      <div class="welcome-modal">
+        <div style="font-size: 40px; margin-bottom: 5px">🌍</div>
+        <h1>Ponta de Quina Multiplayer</h1>
+        <p style="color: #666; font-size: 13px; margin-bottom: 12px">
+          Jogue online em tempo real com amigos!
+        </p>
+        
+        <!-- STEP 1: LOGIN -->
+        <div id="stepLogin">
+          <div class="mode-section-label">👤 Qual seu nome?</div>
+          <input type="text" id="usernameInput" class="input-field" placeholder="Digite seu nickname">
+          <button id="loginBtn" style="width: 100%">Entrar no Lobby</button>
+        </div>
+
+        <!-- STEP 2: LOBBY -->
+        <div id="stepLobby" style="display:none; text-align: left;">
+          <div style="display:flex; justify-content: space-between; align-items: center; margin-bottom: 15px;">
+            <div class="mode-section-label" style="margin: 0;">Salas Abertas</div>
+            <button id="refreshRoomsBtn" style="padding: 5px 10px; font-size: 11px;">🔄 Atualizar</button>
+          </div>
+          
+          <div id="roomList" style="max-height: 150px; overflow-y: auto; margin-bottom: 15px;">
+            <!-- Rooms go here -->
+          </div>
+          
+          <hr style="border: 0; border-top: 1px solid #ddd; margin: 15px 0;">
+          <div class="mode-section-label" style="text-align: center;">Ou Crie a Sua</div>
+          
+          <input type="text" id="newRoomName" class="input-field" placeholder="Nome da sala">
+          <input type="password" id="newRoomPassword" class="input-field" placeholder="Senha (opcional)">
+          
+          <div style="display: flex; gap: 10px; margin-bottom: 15px;">
+              <select id="newRoomTargetScore" class="input-field" style="margin-bottom: 0;">
+                  <option value="10">10 Pontos</option>
+                  <option value="50" selected>50 Pontos</option>
+                  <option value="100">100 Pontos</option>
+              </select>
+          </div>
+
+          <div class="mode-buttons">
+            <button class="mode-btn selected" id="mode2Players">👤 2 Jogadores</button>
+            <button class="mode-btn" id="mode4Players">👥 4 Jogadores</button>
+          </div>
+          <div id="startWithDouble6Container" style="display: none; align-items: center; justify-content: center; margin-bottom: 15px; margin-top: -5px; gap: 8px;">
+            <input type="checkbox" id="startWithDouble6" checked style="accent-color: #f57f17; width: 16px; height: 16px; cursor: pointer;">
+            <label for="startWithDouble6" style="font-size: 13px; color: #555; cursor: pointer;">Começar com a carroça de 6</label>
+          </div>
+          <button id="createRoomBtn" style="width: 100%">Criar Sala</button>
+        </div>
+
+        <!-- STEP 3: WAITING ROOM -->
+        <div id="stepWaiting" style="display:none;">
+          <h2 id="waitingRoomName">Sala</h2>
+          <p style="margin-bottom: 15px;">Aguardando jogadores...</p>
+          <div id="waitingSlots" style="display: flex; flex-direction: column; gap: 8px; margin-bottom: 15px; text-align: left; background: #f9f9f9; padding: 10px; border-radius: 8px;">
+             <!-- slots rendered here -->
+          </div>
+          <button id="startGameBtn" style="width: 100%; display: none; margin-bottom: 10px; background: #4caf50;">Começar Partida</button>
+          <button id="leaveWaitingBtn" style="width: 100%; background: #c0392b; border-color: #922b21;">Sair da Sala</button>
+          
+          <div class="waiting-chat" style="margin-top: 15px; text-align: left;">
+            <div class="mode-section-label" style="margin-bottom: 6px;">💬 Chat da Sala</div>
+            <div id="waitingChatMessages" style="height: 120px; overflow-y: auto; background: #fff; border: 1px solid #ddd; border-radius: 8px; padding: 8px; font-size: 13px; display: flex; flex-direction: column; gap: 6px; margin-bottom: 8px; color: #333;">
+              <div style="color: #888; font-style: italic; font-size: 11px; text-align: center;">Bem-vindo ao chat da sala!</div>
+            </div>
+            <div style="display: flex; gap: 6px;">
+              <input type="text" id="waitingChatInput" class="input-field" placeholder="Escreva uma mensagem..." style="margin-bottom: 0; padding: 8px; font-size: 13px; flex: 1;">
+              <button id="waitingSendChatBtn" style="padding: 0 16px; font-size: 13px; margin: 0; box-shadow: none; background: #e0e0e0; color: #333; border: 1px solid #ccc; border-radius: 8px; font-weight: bold;">Enviar</button>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- GAME UI (unchanged DOM) -->
+    <div class="game-container">
+      <div class="left-scoreboard">
+        <div class="score-section-title" id="partidaTitle">📊 PARTIDA</div>
+        <div class="score-panel">
+          <h3 id="cpuLabel">🤖 TIME 1</h3>
+          <div class="score-bar-container">
+            <div class="score-bar"><div class="score-bar-fill" id="cpuPartidaBarFill"></div></div>
+            <div class="score-value" id="cpuPartidaScore">0</div>
+          </div>
+        </div>
+        <div class="score-panel">
+          <h3 id="playerLabel">🤝 SEU TIME</h3>
+          <div class="score-bar-container">
+            <div class="score-bar"><div class="score-bar-fill player" id="playerPartidaBarFill"></div></div>
+            <div class="score-value" id="playerPartidaScore">0</div>
+          </div>
+        </div>
+        <hr class="score-divider" />
+        <div class="score-section-title">⚡ RODADA</div>
+        <div class="score-panel">
+          <h3 id="cpuLabelRodada">🤖 TIME 1</h3>
+          <div class="round-score-display"><div class="round-points" id="cpuRodadaScore">0</div></div>
+        </div>
+        <div class="score-panel">
+          <h3 id="playerLabelRodada">🤝 SEU TIME</h3>
+          <div class="round-score-display"><div class="round-points" id="playerRodadaScore">0</div></div>
+        </div>
+        <hr class="score-divider" />
+        <div class="score-section-title">🏆 HISTÓRICO DE PARTIDAS</div>
+        <div id="matchHistoryList" style="font-size: 12px; margin-top: 10px; display: flex; flex-direction: column; gap: 6px; padding: 0 10px; opacity: 0.9;">
+        </div>
+      </div>
+
+      <div class="bots-row" id="botsRow">
+        <div class="left-player-hand hidden" id="leftPlayerHand"><div class="side-player-label" id="cpu1NameLabel">Player 2</div></div>
+        <div class="cpu-hand" id="cpuHand" style="position: relative"><div class="side-player-label" id="cpu2NameLabel" style="writing-mode: horizontal-tb; position: absolute; left: 10px; top: 50%; transform: translateY(-50%);">Player 3</div></div>
+        <div class="right-player-hand hidden" id="rightPlayerHand"><div class="side-player-label" id="cpu3NameLabel">Player 4</div></div>
+      </div>
+
+      <div class="table-area">
+        <div class="stock-pile" id="stockPileContainer">
+          <div class="stock-info" id="stockInfo">Estoque: 14</div>
+          <div class="stock-tile-stack" id="visualStockPile" title="Clique para comprar peça"><div class="tile-shadow"></div><div class="tile-shadow"></div><div class="tile-shadow"></div></div>
+        </div>
+        <div class="table-pieces" id="tablePieces"></div>
+      </div>
+
+      <div class="player-hand" id="playerHand"></div>
+
+      <div class="controls">
+        <button id="buyBtn">🛒 Comprar</button>
+        <button id="passBtn">⏭️ Passar</button>
+        <div class="position-buttons" id="positionButtons">
+          <button class="position-btn" id="leftPosBtn">← Esquerda</button>
+          <button class="position-btn" id="rightPosBtn">Direita →</button>
+          <button class="position-btn cancel-pos" id="cancelPosBtn">✕ Cancelar</button>
+        </div>
+      </div>
+      
+      <div class="right-panel" id="rightSidebarPanel">
+        <div class="panel-tabs">
+          <button class="panel-tab-btn active" id="tabLogBtn">📜 Histórico</button>
+          <button class="panel-tab-btn" id="tabChatBtn">💬 Chat <span id="chatBadge" class="chat-badge hidden">0</span></button>
+        </div>
+        <div class="panel-content">
+          <div class="log" id="gameLogDesktop">
+            <div class="log-label">📜 Histórico</div>
+          </div>
+          <div class="chat-container hidden" id="gameChatContainer">
+            <div class="chat-messages" id="chatMessages">
+              <div class="chat-system-msg">Bem-vindo ao chat da sala!</div>
+            </div>
+            <div class="chat-input-area">
+              <input type="text" id="chatInput" placeholder="Mensagem...">
+              <button id="sendChatBtn" title="Enviar">➤</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      
+      <div class="floating-controls">
+        <button class="floating-main-btn" title="Menu" onclick="this.parentElement.classList.toggle('active')">⚙️</button>
+        <div class="floating-menu">
+          <button id="themeToggleBtn" class="floating-btn theme" title="Alternar Tema">🎨</button>
+          <button id="exitBtn" class="floating-btn exit" title="Sair da Partida">🚪</button>
+        </div>
+      </div>
+    </div>
+    
+    <div class="overlay" id="roundEndOverlay">
+      <div class="modal" style="max-width: 520px; width: 92%; max-height: 90vh; overflow-y: auto;">
+        <h2 id="roundWinner" style="margin-bottom: 8px;">🎉 Sua Dupla Venceu a Rodada!</h2>
+        <div id="roundSummaryBox" style="margin: 12px 0; text-align: left; font-size: 13px; color: #333;"></div>
+        <button id="nextRoundBtn" style="width: 100%; margin-top: 10px; padding: 12px; font-weight: bold; font-size: 16px;">Próxima Rodada</button>
+      </div>
+    </div>
+
+    <!-- MAIN CLIENT SCRIPT -->
+    <script type="module">
+      // Generate/Retrieve persistent playerId for game state restoration
+      let playerId = localStorage.getItem("pontadequina_player_id");
+      if (!playerId) {
+          playerId = "p_" + Math.random().toString(36).substr(2, 9) + "_" + Date.now();
+          localStorage.setItem("pontadequina_player_id", playerId);
+      }
+
+      const socket = io();
+      const DOM = {
+        get: (id) => document.getElementById(id),
+        qs: (sel) => document.querySelector(sel),
+        qsa: (sel) => document.querySelectorAll(sel),
+      };
+      
+      let username = localStorage.getItem("pontadequina_username") || "";
+      if (username) {
+          const nameInput = DOM.get("usernameInput");
+          if (nameInput) nameInput.value = username;
+      }
+      
+      let modeSelected = 2;
+      let currentRoom = null;
+      let myPlayerId = null;
+      let lastGameState = null;
+      let previousGameState = null;
+      
+      let selectedPiece = null;
+      let prevRoundWinner = null;
+
+      // Audio Synthesizer for Tile Sounds and Victory Chimes
+      let audioCtx = null;
+      function getAudioContext() {
+          if (!audioCtx) {
+              const AudioContextClass = window.AudioContext || window.webkitAudioContext;
+              if (AudioContextClass) audioCtx = new AudioContextClass();
+          }
+          if (audioCtx && audioCtx.state === 'suspended') {
+              audioCtx.resume();
+          }
+          return audioCtx;
+      }
+      document.addEventListener("click", () => getAudioContext());
+      document.addEventListener("touchstart", () => getAudioContext());
+
+      function playTileSound() {
+          try {
+              const ctx = getAudioContext();
+              if (!ctx) return;
+              const now = ctx.currentTime;
+              
+              const osc = ctx.createOscillator();
+              const gain = ctx.createGain();
+              osc.type = "triangle";
+              osc.frequency.setValueAtTime(360, now);
+              osc.frequency.exponentialRampToValueAtTime(90, now + 0.08);
+              gain.gain.setValueAtTime(0.6, now);
+              gain.gain.exponentialRampToValueAtTime(0.001, now + 0.08);
+              osc.connect(gain);
+              gain.connect(ctx.destination);
+              osc.start(now);
+              osc.stop(now + 0.08);
+
+              const clickOsc = ctx.createOscillator();
+              const clickGain = ctx.createGain();
+              clickOsc.type = "sine";
+              clickOsc.frequency.setValueAtTime(1400, now);
+              clickOsc.frequency.exponentialRampToValueAtTime(300, now + 0.03);
+              clickGain.gain.setValueAtTime(0.35, now);
+              clickGain.gain.exponentialRampToValueAtTime(0.001, now + 0.03);
+              clickOsc.connect(clickGain);
+              clickGain.connect(ctx.destination);
+              clickOsc.start(now);
+              clickOsc.stop(now + 0.03);
+          } catch(e) {}
+      }
+
+      function playWinSound() {
+          try {
+              const ctx = getAudioContext();
+              if (!ctx) return;
+              const now = ctx.currentTime;
+              [523.25, 659.25, 783.99, 1046.50].forEach((freq, idx) => {
+                  const osc = ctx.createOscillator();
+                  const gain = ctx.createGain();
+                  osc.type = "triangle";
+                  osc.frequency.setValueAtTime(freq, now + idx * 0.1);
+                  gain.gain.setValueAtTime(0.3, now + idx * 0.1);
+                  gain.gain.exponentialRampToValueAtTime(0.001, now + idx * 0.1 + 0.35);
+                  osc.connect(gain);
+                  gain.connect(ctx.destination);
+                  osc.start(now + idx * 0.1);
+                  osc.stop(now + idx * 0.1 + 0.35);
+              });
+          } catch(e) {}
+      }
+
+      // Handle reconnection attempt on connection establishment
+      socket.on("connect", () => {
+          const savedRoomId = localStorage.getItem("pontadequina_room_id");
+          const savedUsername = localStorage.getItem("pontadequina_username");
+          if (savedRoomId && playerId && savedUsername) {
+              username = savedUsername;
+              socket.emit("reconnectPlayer", { roomId: savedRoomId, playerId: playerId, username: savedUsername });
+          }
+      });
+
+      socket.on("reconnectFailed", (data) => {
+          localStorage.removeItem("pontadequina_room_id");
+          if (username) {
+              DOM.get("stepLogin").style.display = "none";
+              DOM.get("stepLobby").style.display = "block";
+              socket.emit("getRooms");
+          } else {
+              DOM.get("stepLogin").style.display = "block";
+              DOM.get("stepLobby").style.display = "none";
+          }
+      });
+      
+      // -- LOBBY LOGIC --
+      DOM.get("mode2Players").onclick = (e) => {
+          DOM.qsa(".mode-btn").forEach(b => b.classList.remove("selected"));
+          e.currentTarget.classList.add("selected");
+          modeSelected = 2;
+          DOM.get("startWithDouble6Container").style.display = "none";
+      };
+      DOM.get("mode4Players").onclick = (e) => {
+          DOM.qsa(".mode-btn").forEach(b => b.classList.remove("selected"));
+          e.currentTarget.classList.add("selected");
+          modeSelected = 4;
+          DOM.get("startWithDouble6Container").style.display = "flex";
+      };
+
+      DOM.get("loginBtn").onclick = () => {
+          const u = DOM.get("usernameInput").value.trim();
+          if (u) {
+              username = u;
+              DOM.get("stepLogin").style.display = "none";
+              DOM.get("stepLobby").style.display = "block";
+              socket.emit("getRooms");
+          }
+      };
+      
+      DOM.get("refreshRoomsBtn").onclick = () => socket.emit("getRooms");
+
+      DOM.get("createRoomBtn").onclick = () => {
+          const roomName = DOM.get("newRoomName").value.trim() || "Sala de " + username;
+          const roomPassword = DOM.get("newRoomPassword").value.trim();
+          const targetScore = parseInt(DOM.get("newRoomTargetScore").value) || 50;
+          const startWithD6 = DOM.get("startWithDouble6").checked;
+          localStorage.setItem("pontadequina_username", username);
+          socket.emit("createRoom", { name: roomName, password: roomPassword, mode: modeSelected, targetScore, startWithD6, username, playerId });
+      };
+
+      socket.on("roomsList", (rooms) => {
+          const list = DOM.get("roomList");
+          list.innerHTML = "";
+          if (rooms.length === 0) {
+              list.innerHTML = "<p style='color:#777; font-size: 13px;'>Nenhuma sala disponível.</p>";
+          }
+          rooms.forEach(r => {
+              const div = document.createElement("div");
+              div.className = "room-item";
+              
+              let lockIcon = r.hasPassword ? " 🔒" : "";
+              let targetScoreStr = r.targetScore ? ` • ${r.targetScore} pts` : "";
+              
+              div.innerHTML = `
+                <div>
+                    <strong>${r.name}${lockIcon}</strong><br>
+                    <small>${r.players}/${r.mode} Jogadores${targetScoreStr}</small>
+                </div>
+                <div style="display: flex; gap: 5px;">
+                    ${r.hasPassword ? `<input type="password" id="pass_${r.id}" placeholder="Senha" style="width: 80px; padding: 4px; border: 1px solid #ccc; border-radius: 4px;" />` : ''}
+                    <button onclick="joinRoom('${r.id}', ${r.hasPassword})">Entrar</button>
+                </div>
+              `;
+              list.appendChild(div);
+          });
+      });
+      
+      window.joinRoom = (roomId, hasPassword) => {
+          let password = "";
+          if (hasPassword) {
+              const passInput = document.getElementById("pass_" + roomId);
+              if (passInput) {
+                  password = passInput.value;
+              }
+          }
+          localStorage.setItem("pontadequina_username", username);
+          socket.emit("joinRoom", { roomId, username, playerId, password });
+      };
+      
+      socket.on("log", (data) => {
+         let l2 = DOM.get("gameLogDesktop");
+         if (l2) {
+            let d2 = document.createElement("div");
+            d2.className = "log-entry" + (data.score ? " score" : "");
+            d2.textContent = data.msg;
+            l2.appendChild(d2);
+            l2.scrollTop = l2.scrollHeight;
+         }
+      });
+
+      // -- CHAT LOGIC --
+      let unreadMessagesCount = 0;
+      let activeTab = "log"; // "log" or "chat"
+
+      if (DOM.get("tabLogBtn") && DOM.get("tabChatBtn")) {
+          DOM.get("tabLogBtn").onclick = () => {
+              activeTab = "log";
+              DOM.get("tabLogBtn").classList.add("active");
+              DOM.get("tabChatBtn").classList.remove("active");
+              DOM.get("gameLogDesktop").classList.remove("hidden");
+              DOM.get("gameChatContainer").classList.add("hidden");
+              
+              let l2 = DOM.get("gameLogDesktop");
+              if (l2) l2.scrollTop = l2.scrollHeight;
+          };
+
+          DOM.get("tabChatBtn").onclick = () => {
+              activeTab = "chat";
+              DOM.get("tabChatBtn").classList.add("active");
+              DOM.get("tabLogBtn").classList.remove("active");
+              DOM.get("gameChatContainer").classList.remove("hidden");
+              DOM.get("gameLogDesktop").classList.add("hidden");
+              
+              // Clear badge
+              unreadMessagesCount = 0;
+              DOM.get("chatBadge").textContent = "0";
+              DOM.get("chatBadge").classList.add("hidden");
+              
+              let cBox = DOM.get("chatMessages");
+              if (cBox) cBox.scrollTop = cBox.scrollHeight;
+          };
+      }
+
+      function sendChatMessage() {
+          const text = DOM.get("chatInput").value.trim();
+          if (text && currentRoom) {
+              socket.emit("sendMessage", { roomId: currentRoom, message: text });
+              DOM.get("chatInput").value = "";
+          }
+      }
+
+      function sendWaitingChatMessage() {
+          const text = DOM.get("waitingChatInput").value.trim();
+          if (text && currentRoom) {
+              socket.emit("sendMessage", { roomId: currentRoom, message: text });
+              DOM.get("waitingChatInput").value = "";
+          }
+      }
+
+      if (DOM.get("sendChatBtn")) {
+          DOM.get("sendChatBtn").onclick = sendChatMessage;
+          DOM.get("chatInput").onkeydown = (e) => {
+              if (e.key === "Enter") {
+                  sendChatMessage();
+              }
+          };
+      }
+
+      if (DOM.get("waitingSendChatBtn")) {
+          DOM.get("waitingSendChatBtn").onclick = sendWaitingChatMessage;
+          DOM.get("waitingChatInput").onkeydown = (e) => {
+              if (e.key === "Enter") {
+                  sendWaitingChatMessage();
+              }
+          };
+      }
+
+      socket.on("chatMessage", (data) => {
+          // 1. Gameplay chat
+          const messagesBox = DOM.get("chatMessages");
+          if (messagesBox) {
+              const isMe = data.senderId === socket.id;
+              const div = document.createElement("div");
+              div.className = "chat-msg" + (isMe ? " me" : "");
+              
+              const senderSpan = document.createElement("div");
+              senderSpan.className = "chat-msg-sender";
+              
+              const nameSpan = document.createElement("span");
+              nameSpan.textContent = data.senderName;
+              
+              const timeSpan = document.createElement("span");
+              timeSpan.style.color = "rgba(255,255,255,0.4)";
+              timeSpan.style.fontSize = "9px";
+              const d = new Date();
+              const hrs = String(d.getHours()).padStart(2, '0');
+              const mins = String(d.getMinutes()).padStart(2, '0');
+              timeSpan.textContent = `${hrs}:${mins}`;
+              
+              senderSpan.appendChild(nameSpan);
+              senderSpan.appendChild(timeSpan);
+              
+              const textDiv = document.createElement("div");
+              textDiv.className = "chat-msg-text";
+              textDiv.textContent = data.message;
+              
+              div.appendChild(senderSpan);
+              div.appendChild(textDiv);
+              
+              messagesBox.appendChild(div);
+              messagesBox.scrollTop = messagesBox.scrollHeight;
+              
+              if (activeTab !== "chat") {
+                  unreadMessagesCount++;
+                  const badge = DOM.get("chatBadge");
+                  if (badge) {
+                      badge.textContent = unreadMessagesCount;
+                      badge.classList.remove("hidden");
+                  }
+              }
+          }
+
+          // 2. Waiting Room Chat
+          const waitingMessagesBox = DOM.get("waitingChatMessages");
+          if (waitingMessagesBox) {
+              const isMe = data.senderId === socket.id;
+              const div = document.createElement("div");
+              div.style.cssText = `background: ${isMe ? '#e8f5e9' : '#f5f5f5'}; border: 1px solid ${isMe ? '#c8e6c9' : '#e0e0e0'}; border-radius: 8px; padding: 6px 10px; font-size: 12px; max-width: 90%; word-break: break-word; align-self: ${isMe ? 'flex-end' : 'flex-start'}; margin-top: 4px; display: inline-block;`;
+              
+              const senderSpan = document.createElement("div");
+              senderSpan.style.cssText = `font-weight: bold; font-size: 10px; color: ${isMe ? '#2e7d32' : '#1565c0'}; margin-bottom: 2px; display: flex; justify-content: space-between; gap: 8px;`;
+              
+              const nameSpan = document.createElement("span");
+              nameSpan.textContent = data.senderName;
+              
+              const timeSpan = document.createElement("span");
+              timeSpan.style.color = "#888";
+              timeSpan.style.fontSize = "9px";
+              const d = new Date();
+              const hrs = String(d.getHours()).padStart(2, '0');
+              const mins = String(d.getMinutes()).padStart(2, '0');
+              timeSpan.textContent = `${hrs}:${mins}`;
+              
+              senderSpan.appendChild(nameSpan);
+              senderSpan.appendChild(timeSpan);
+              
+              const textDiv = document.createElement("div");
+              textDiv.style.cssText = "line-height: 1.4;";
+              textDiv.textContent = data.message;
+              
+              div.appendChild(senderSpan);
+              div.appendChild(textDiv);
+              
+              waitingMessagesBox.appendChild(div);
+              waitingMessagesBox.scrollTop = waitingMessagesBox.scrollHeight;
+          }
+      });
+      
+      socket.on("error", (msg) => alert(msg));
+      
+      // -- GAME LOGIC (Dumb Client) --
+      socket.on("gameState", (state) => {
+         previousGameState = lastGameState;
+         currentRoom = state.roomId;
+         lastGameState = state;
+         
+         // Persist match state in browser local storage
+         localStorage.setItem("pontadequina_room_id", state.roomId);
+         localStorage.setItem("pontadequina_username", username);
+         
+         if (!state.gameStarted) {
+             DOM.get("stepLobby").style.display = "none";
+             DOM.get("stepWaiting").style.display = "block";
+             DOM.get("waitingRoomName").textContent = state.roomName;
+             
+             const slots = DOM.get("waitingSlots");
+             slots.innerHTML = "";
+             
+             state.players.forEach((p, i) => {
+                 const div = document.createElement("div");
+                 div.style.padding = "6px 10px";
+                 div.style.background = "#fff";
+                 div.style.border = "1px solid #ddd";
+                 div.style.borderRadius = "6px";
+                 div.style.display = "flex";
+                 div.style.justifyContent = "space-between";
+                 div.style.alignItems = "center";
+                 div.style.color = "#333";
+                 div.style.fontSize = "14px";
+                 
+                 let teamStr = (i % 2 === 0) ? "Time 1" : "Time 2";
+                 
+                 if (p) {
+                    div.innerHTML = `<span><strong>${teamStr}:</strong> ${p.name} ${p.isMe ? '(Você)' : p.isBot ? '🤖' : ''}</span>`;
+                    if (p.isMe) myPlayerId = p.id;
+                    if (state.isOwner && p.isBot) {
+                       let removeBtn = document.createElement("button");
+                       removeBtn.textContent = "Remover";
+                       removeBtn.style.padding = "4px 8px";
+                       removeBtn.style.fontSize = "11px";
+                       removeBtn.style.background = "#c0392b";
+                       removeBtn.onclick = () => socket.emit("removeBot", { roomId: currentRoom, slot: i });
+                       div.appendChild(removeBtn);
+                    }
+                 } else {
+                    div.innerHTML = `<span><strong>${teamStr}:</strong> Vazio</span>`;
+                    let actions = document.createElement("div");
+                    actions.style.display = "flex";
+                    actions.style.gap = "5px";
+                    
+                    let moveBtn = document.createElement("button");
+                    moveBtn.textContent = "Ocupar Vaga";
+                    moveBtn.style.padding = "4px 8px";
+                    moveBtn.style.fontSize = "11px";
+                    moveBtn.style.background = "#2980b9";
+                    moveBtn.onclick = () => socket.emit("movePlayer", { roomId: currentRoom, slot: i });
+                    actions.appendChild(moveBtn);
+                    
+                    if (state.isOwner) {
+                       let addBotBtn = document.createElement("button");
+                       addBotBtn.textContent = "+ Bot";
+                       addBotBtn.style.padding = "4px 8px";
+                       addBotBtn.style.fontSize = "11px";
+                       addBotBtn.onclick = () => socket.emit("addBot", { roomId: currentRoom, slot: i });
+                       actions.appendChild(addBotBtn);
+                    }
+                    div.appendChild(actions);
+                 }
+                 slots.appendChild(div);
+             });
+             
+             let allFull = state.players.every(p => p !== null);
+             DOM.get("startGameBtn").style.display = (allFull && state.isOwner) ? "block" : "none";
+         } else {
+             DOM.get("welcomeOverlay").classList.remove("active");
+             renderGameState(state);
+         }
+      });
+      
+      DOM.get("exitBtn").onclick = () => {
+          localStorage.removeItem("pontadequina_room_id");
+          location.reload(); // Simple way to leave
+      };
+      DOM.get("leaveWaitingBtn").onclick = () => {
+          localStorage.removeItem("pontadequina_room_id");
+          location.reload();
+      };
+      
+      DOM.get("startGameBtn").onclick = () => {
+          socket.emit("startGame", { roomId: currentRoom });
+      };
+
+      function createEl(p, horiz = false, isTab = false, flip = false) {
+        let d = document.createElement("div");
+        d.className = `domino ${horiz ? "horizontal" : ""} ${isTab ? "table-piece" : ""}`;
+        let v1 = flip ? p.right : p.left, v2 = flip ? p.left : p.right;
+        let h1 = document.createElement("div"); h1.className = "domino-half"; addPips(h1, v1);
+        let h2 = document.createElement("div"); h2.className = "domino-half"; addPips(h2, v2);
+        d.append(h1, h2);
+        return d;
+      }
+      function addPips(c, v) {
+        const p = {
+          0: [], 1: [[50,50]], 2: [[25,25],[75,75]], 3: [[25,25],[50,50],[75,75]],
+          4: [[25,25],[25,75],[75,25],[75,75]], 5: [[25,25],[25,75],[50,50],[75,25],[75,75]],
+          6: [[25,25],[25,50],[25,75],[75,25],[75,50],[75,75]]
+        };
+        const cl = { 1:"#E53935", 2:"#1E88E5", 3:"#43A047", 4:"#FB8C00", 5:"#8E24AA", 6:"#FFD600" };
+        p[v].forEach(([x, y]) => {
+          let i = document.createElement("div");
+          i.className = "pip"; i.style.left = `${x}%`; i.style.top = `${y}%`;
+          i.style.transform = "translate(-50%, -50%)";
+          if (cl[v]) i.style.background = cl[v];
+          c.appendChild(i);
+        });
+      }
+
+      function renderHand(container, arr, prefix, isMe, myTurn, revealAll = false) {
+          let lastLen = parseInt(container.dataset.lastLen || "-1");
+          let doFlyFromStock = lastLen !== -1 && arr.length > lastLen;
+          container.dataset.lastLen = arr.length;
+
+          Array.from(container.querySelectorAll('.domino')).forEach(el => el.remove());
+          arr.forEach((p, i) => {
+              let el;
+              let isRevealed = isMe || revealAll || (p && p.left !== undefined);
+              if (isRevealed && p && p.left !== undefined) {
+                  el = createEl(p, prefix === "left" || prefix === "right");
+                  el.id = `${prefix}-${p.left}-${p.right}`;
+                  if (isMe) {
+                      // Selection logic
+                      if (selectedPiece && selectedPiece.left === p.left && selectedPiece.right === p.right) {
+                          el.classList.add("selected");
+                      }
+                      
+                      // Check if can play locally (for UI feedback)
+                      let canPlay = false;
+                      if (!lastGameState.table.length) {
+                          if (lastGameState.mustPlay66) canPlay = (p.left === 6 && p.right === 6);
+                          else canPlay = true;
+                      } else {
+                          let t = lastGameState.table;
+                          canPlay = p.left === t[0].left || p.right === t[0].left || p.left === t[t.length-1].right || p.right === t[t.length-1].right;
+                      }
+                      
+                      if (!myTurn || !canPlay || lastGameState.roundWinner) el.classList.add("disabled");
+                      
+                      el.onclick = () => {
+                          if (myTurn && canPlay && !lastGameState.roundWinner) handlePieceClick(p);
+                      };
+                  } else {
+                      el.classList.add("disabled");
+                  }
+              } else {
+                  el = document.createElement("div");
+                  el.className = "domino back";
+                  el.id = `${prefix}-back-${i}`;
+                  if (prefix === "left" || prefix === "right") {
+                      el.classList.add("horizontal");
+                  }
+              }
+              
+              if (doFlyFromStock && i === arr.length - 1) {
+                  el.style.opacity = "0";
+                  container.appendChild(el);
+                  let stockBox = DOM.get("stockPileContainer") || DOM.get("stockPile") || DOM.get("visualStockPile");
+                  if (stockBox) {
+                      let elRect = el.getBoundingClientRect();
+                      let stockRect = stockBox.getBoundingClientRect();
+                      let startX = stockRect.left + stockRect.width / 2 - (elRect.left + elRect.width / 2);
+                      let startY = stockRect.top + stockRect.height / 2 - (elRect.top + elRect.height / 2);
+                      el.style.transform = `translate(${startX}px, ${startY}px) scale(0.5) rotate(180deg)`;
+                      el.style.transition = "all 0.4s cubic-bezier(0.25, 0.8, 0.25, 1)";
+                      void el.offsetWidth;
+                      el.style.opacity = "1";
+                      el.style.transform = "translate(0px, 0px) scale(1) rotate(0deg)";
+                      setTimeout(playTileSound, 200);
+                  } else {
+                      el.style.opacity = "1";
+                  }
+              } else {
+                  container.appendChild(el);
+              }
+          });
+      }
+
+      function handlePieceClick(p) {
+          if (selectedPiece && selectedPiece.left === p.left && selectedPiece.right === p.right) {
+              selectedPiece = null;
+              DOM.get("positionButtons").classList.remove("active");
+              renderGameState(lastGameState);
+              return;
+          }
+          
+          let t = lastGameState.table;
+          if (!t.length) {
+              socket.emit("playPiece", { roomId: currentRoom, piece: p, pos: "right" });
+              return;
+          }
+          
+          let matchesLeft = p.left === t[0].left || p.right === t[0].left;
+          let matchesRight = p.left === t[t.length-1].right || p.right === t[t.length-1].right;
+          
+          if (matchesLeft && matchesRight) {
+              selectedPiece = p;
+              DOM.get("positionButtons").classList.add("active");
+              DOM.get("buyBtn").style.display = "none";
+              DOM.get("passBtn").style.display = "none";
+              renderGameState(lastGameState);
+          } else {
+              socket.emit("playPiece", { roomId: currentRoom, piece: p, pos: matchesLeft ? "left" : "right" });
+          }
+      }
+
+      DOM.get("leftPosBtn").onclick = () => {
+          if(selectedPiece) socket.emit("playPiece", { roomId: currentRoom, piece: selectedPiece, pos: "left" });
+          selectedPiece = null; DOM.get("positionButtons").classList.remove("active");
+      };
+      DOM.get("rightPosBtn").onclick = () => {
+          if(selectedPiece) socket.emit("playPiece", { roomId: currentRoom, piece: selectedPiece, pos: "right" });
+          selectedPiece = null; DOM.get("positionButtons").classList.remove("active");
+      };
+      DOM.get("cancelPosBtn").onclick = () => {
+          selectedPiece = null;
+          DOM.get("positionButtons").classList.remove("active");
+          renderGameState(lastGameState);
+      };
+      
+      DOM.get("buyBtn").onclick = () => socket.emit("drawPiece", { roomId: currentRoom });
+      DOM.get("passBtn").onclick = () => socket.emit("passTurn", { roomId: currentRoom });
+      
+      DOM.get("nextRoundBtn").onclick = () => {
+          DOM.get("roundEndOverlay").classList.remove("active");
+          socket.emit("nextRound", { roomId: currentRoom });
+      };
+      
+      DOM.get("themeToggleBtn").onclick = () => {
+          let b = document.body;
+          if (b.classList.contains("theme-classico")) { b.className = "theme-noturno"; }
+          else if (b.classList.contains("theme-noturno")) { b.className = "theme-madeira"; }
+          else { b.className = "theme-classico"; }
+      };
+
+      function renderTable(table, state, previousState) {
+          let c = DOM.get("tablePieces");
+          if (!table.length) {
+              c.innerHTML = "";
+              return;
+          }
+          let minX = 0, maxX = 0, minY = 0, maxY = 0, pd = [];
+          
+          let ci = state.lIdx;
+          if (ci < 0 || ci >= table.length) ci = 0;
+          let cnt = table[ci];
+          let isD = cnt.left == cnt.right;
+          let h = !isD;
+          pd.push({ p: cnt, cx: 0, cy: 0, h: h, f: false });
+
+          let pxR = isD ? 0 : 16, pyR = 0;
+          let pxL = isD ? 0 : -16, pyL = 0;
+
+          let placeNext = (px, py, attachDir, growDir, isDouble) => {
+            let cx, cy, h, nx, ny;
+            let dxA = attachDir === "R" ? 1 : attachDir === "L" ? -1 : 0;
+            let dyA = attachDir === "D" ? 1 : attachDir === "U" ? -1 : 0;
+
+            let x1 = px + dxA * 32;
+            let y1 = py + dyA * 32;
+
+            if (isDouble) {
+              cx = x1; cy = y1;
+              h = attachDir === "U" || attachDir === "D";
+              nx = cx; ny = cy;
+              if (h) {
+                if (growDir === "R") nx = cx + 16;
+                if (growDir === "L") nx = cx - 16;
+              } else {
+                if (growDir === "D") ny = cy + 16;
+                if (growDir === "U") ny = cy - 16;
+              }
+            } else {
+              let dxG = growDir === "R" ? 1 : growDir === "L" ? -1 : 0;
+              let dyG = growDir === "D" ? 1 : growDir === "U" ? -1 : 0;
+              let x2 = x1 + dxG * 32;
+              let y2 = y1 + dyG * 32;
+              cx = (x1 + x2) / 2;
+              cy = (y1 + y2) / 2;
+              h = growDir === "R" || growDir === "L";
+              nx = x2; ny = y2;
+            }
+            return { cx, cy, h, nx, ny, outDir: growDir };
+          };
+
+          let dirStateR = { nx: pxR, ny: pyR, outDir: "R" };
+          for (let i = 0; i < state.rIdx; i++) {
+            if (ci + 1 + i >= table.length) break;
+            let p = table[ci + 1 + i];
+            let attachDir = dirStateR.outDir;
+            let growDir = attachDir;
+            if (i >= 4 && i < 6) growDir = "D";
+            else if (i >= 6 && i < 14) growDir = "L";
+            else if (i >= 14 && i < 16) growDir = "D";
+            else if (i >= 16 && i < 24) growDir = "R";
+            else if (i >= 24 && i < 26) growDir = "D";
+            else if (i >= 26 && i < 34) growDir = "L";
+            else if (i >= 34 && i < 36) growDir = "D";
+            else if (i >= 36) growDir = "R";
+
+            let res = placeNext(dirStateR.nx, dirStateR.ny, attachDir, growDir, p.left == p.right);
+            let f = growDir === "L" || growDir === "U";
+            pd.push({ p, cx: res.cx, cy: res.cy, h: res.h, f: f });
+            dirStateR.nx = res.nx; dirStateR.ny = res.ny; dirStateR.outDir = res.outDir;
+          }
+
+          let dirStateL = { nx: pxL, ny: pyL, outDir: "L" };
+          for (let i = 0; i < state.lIdx; i++) {
+            if (ci - 1 - i < 0) break;
+            let p = table[ci - 1 - i];
+            let attachDir = dirStateL.outDir;
+            let growDir = attachDir;
+            if (i >= 4 && i < 6) growDir = "U";
+            else if (i >= 6 && i < 14) growDir = "R";
+            else if (i >= 14 && i < 16) growDir = "U";
+            else if (i >= 16 && i < 24) growDir = "L";
+            else if (i >= 24 && i < 26) growDir = "U";
+            else if (i >= 26 && i < 34) growDir = "R";
+            else if (i >= 34 && i < 36) growDir = "U";
+            else if (i >= 36) growDir = "L";
+
+            let res = placeNext(dirStateL.nx, dirStateL.ny, attachDir, growDir, p.left == p.right);
+            let f = growDir === "R" || growDir === "D";
+            pd.push({ p, cx: res.cx, cy: res.cy, h: res.h, f: f });
+            dirStateL.nx = res.nx; dirStateL.ny = res.ny; dirStateL.outDir = res.outDir;
+          }
+
+          pd.forEach((d) => {
+            let w = d.h ? 64 : 32, h = d.h ? 32 : 64;
+            minX = Math.min(minX, d.cx - w / 2);
+            maxX = Math.max(maxX, d.cx + w / 2);
+            minY = Math.min(minY, d.cy - h / 2);
+            maxY = Math.max(maxY, d.cy + h / 2);
+          });
+
+          let bW = maxX - minX, bH = maxY - minY;
+          let a = c.parentElement.getBoundingClientRect();
+          let sc = Math.max(0.55, Math.min(1.2, (a.width - 40) / Math.max(bW, 1), (a.height - 30) / Math.max(bH, 1)));
+          c.style.transition = "transform 0.5s";
+          c.style.transform = `scale(${sc}) translate(${-minX - bW / 2}px, ${-minY - bH / 2}px)`;
+
+          let cIds = new Set();
+          pd.forEach((d) => {
+            let id = `tab-${Math.min(d.p.left, d.p.right)}-${Math.max(d.p.left, d.p.right)}`;
+            cIds.add(id);
+            let el = DOM.get(id);
+            if (!el) {
+              el = createEl(d.p, d.h, true, d.f);
+              el.id = id;
+              el.style.position = "absolute";
+              c.appendChild(el);
+              el.style.left = `${d.cx - (d.h ? 64 : 32) / 2}px`;
+              el.style.top = `${d.cy - (d.h ? 32 : 64) / 2}px`;
+
+              let srcHandEl = null;
+              const pfxs = ["ph", "ch", "c1", "c3"];
+              for (let px of pfxs) {
+                let possibleEl = DOM.get(`${px}-${d.p.left}-${d.p.right}`) || DOM.get(`${px}-${d.p.right}-${d.p.left}`);
+                if (possibleEl) {
+                  srcHandEl = possibleEl;
+                  break;
+                }
+              }
+
+              if (!srcHandEl && previousState && state) {
+                let myIdx = state.players.findIndex(p => p && p.isMe);
+                let pIdx = previousState.turnIdx;
+                let sourceId = "";
+                if (pIdx === myIdx) sourceId = "playerHand";
+                else if (state.mode === 2) sourceId = "cpuHand";
+                else if (pIdx === (myIdx + 1) % 4) sourceId = "leftPlayerHand";
+                else if (pIdx === (myIdx + 2) % 4) sourceId = "cpuHand";
+                else if (pIdx === (myIdx + 3) % 4) sourceId = "rightPlayerHand";
+                
+                let containerEl = DOM.get(sourceId);
+                if (containerEl) {
+                  srcHandEl = containerEl.lastElementChild || containerEl;
+                }
+              }
+
+              if (srcHandEl) {
+                let srcRect = srcHandEl.getBoundingClientRect();
+                let targetRect = el.getBoundingClientRect();
+                let srcCenterX = srcRect.left + srcRect.width / 2;
+                let srcCenterY = srcRect.top + srcRect.height / 2;
+                let targetCenterX = targetRect.left + targetRect.width / 2;
+                let targetCenterY = targetRect.top + targetRect.height / 2;
+
+                let dx = (srcCenterX - targetCenterX) / sc;
+                let dy = (srcCenterY - targetCenterY) / sc;
+
+                let targetWidth = d.h ? 64 : 32;
+                let startingScale = srcRect.width > 0 ? (srcRect.width / targetWidth) : 1;
+
+                el.style.transition = "none";
+                el.style.transform = `translate(${dx}px, ${dy}px) scale(${startingScale})`;
+                el.style.opacity = "1";
+                el.style.zIndex = "500";
+
+                void el.offsetWidth;
+
+                el.style.transition = "transform 0.6s cubic-bezier(0.25, 1, 0.5, 1), opacity 0.4s ease";
+                el.style.transform = "translate(0px, 0px) scale(1) rotate(0deg)";
+                playTileSound();
+                setTimeout(() => { if (el) el.style.zIndex = ""; }, 600);
+              } else {
+                el.style.opacity = "0";
+                el.style.transform = "scale(1.6) rotate(-8deg)";
+                el.style.transition = "all 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275)";
+                void el.offsetWidth;
+                el.style.opacity = "1";
+                el.style.transform = "scale(1) rotate(0deg)";
+                playTileSound();
+              }
+            } else {
+              el.style.left = `${d.cx - (d.h ? 64 : 32) / 2}px`;
+              el.style.top = `${d.cy - (d.h ? 32 : 64) / 2}px`;
+            }
+          });
+          Array.from(c.children).forEach((x) => {
+            if (!cIds.has(x.id)) {
+              x.removeAttribute("id");
+              x.style.opacity = "0";
+              setTimeout(() => x.remove(), 400);
+            }
+          });
+      }
+
+      function renderGameState(state) {
+          if (!prevRoundWinner && state.roundWinner) {
+              playWinSound();
+          }
+          prevRoundWinner = state.roundWinner;
+
+          let myIdx = state.players.findIndex(p => p && p.isMe);
+          let myPlayer = state.players[myIdx];
+          let myTurn = (state.turnIdx === myIdx);
+          
+          // Positions
+          let pBottom = myPlayer;
+          let pTop = state.players[(myIdx + (state.mode === 2 ? 1 : 2)) % state.mode];
+          let pLeft = state.mode === 4 ? state.players[(myIdx + 1) % 4] : null;
+          let pRight = state.mode === 4 ? state.players[(myIdx + 3) % 4] : null;
+          
+          let roundFinished = !!state.roundWinner;
+
+          renderHand(DOM.get("playerHand"), pBottom ? pBottom.hand : [], "ph", true, myTurn, roundFinished);
+
+          let topHandArr = (pTop && pTop.hand && pTop.hand.length > 0) ? pTop.hand : Array(pTop ? pTop.handCount : 0).fill({});
+          renderHand(DOM.get("cpuHand"), topHandArr, "ch", false, false, roundFinished);
+          DOM.get("cpu2NameLabel").textContent = pTop ? pTop.name + (state.turnIdx === state.players.indexOf(pTop) ? " 🟢" : "") : "Vazio";
+          
+          if (state.mode === 4) {
+              DOM.get("leftPlayerHand").classList.remove("hidden");
+              DOM.get("rightPlayerHand").classList.remove("hidden");
+              
+              let leftHandArr = (pLeft && pLeft.hand && pLeft.hand.length > 0) ? pLeft.hand : Array(pLeft ? pLeft.handCount : 0).fill({});
+              renderHand(DOM.get("leftPlayerHand"), leftHandArr, "c1", false, false, roundFinished);
+              DOM.get("cpu1NameLabel").textContent = pLeft ? pLeft.name + (state.turnIdx === state.players.indexOf(pLeft) ? " 🟢" : "") : "Vazio";
+              
+              let rightHandArr = (pRight && pRight.hand && pRight.hand.length > 0) ? pRight.hand : Array(pRight ? pRight.handCount : 0).fill({});
+              renderHand(DOM.get("rightPlayerHand"), rightHandArr, "c3", false, false, roundFinished);
+              DOM.get("cpu3NameLabel").textContent = pRight ? pRight.name + (state.turnIdx === state.players.indexOf(pRight) ? " 🟢" : "") : "Vazio";
+          } else {
+              DOM.get("leftPlayerHand").classList.add("hidden");
+              DOM.get("rightPlayerHand").classList.add("hidden");
+          }
+          
+          renderTable(state.table, state, previousGameState);
+          
+          // Scores
+          let myTeam = myPlayer ? myPlayer.team : 0;
+          let opTeam = 1 - myTeam;
+          
+          DOM.get("playerLabel").textContent = (state.mode === 4 ? "🤝 SEU TIME" : "👤 VOCÊ") + (myTurn ? " 🟢" : "");
+          DOM.get("cpuLabel").textContent = state.mode === 4 ? "🤖 TIME 1" : "👤 ADV";
+          
+          DOM.get("partidaTitle").textContent = "📊 PARTIDA - " + state.targetScore;
+          
+          DOM.get("playerPartidaScore").textContent = state.teamScores[myTeam];
+          DOM.get("cpuPartidaScore").textContent = state.teamScores[opTeam];
+          DOM.get("playerRodadaScore").textContent = state.teamRoundScores[myTeam];
+          DOM.get("cpuRodadaScore").textContent = state.teamRoundScores[opTeam];
+          
+          let historyContainer = DOM.get("matchHistoryList");
+          if (historyContainer) {
+              if (state.matchHistory && state.matchHistory.length > 0) {
+                  historyContainer.innerHTML = "";
+                  state.matchHistory.forEach(mh => {
+                      let isMyTeam = mh.winnerTeam === myTeam;
+                      let winnerName = isMyTeam ? "Seu time" : "Time 1";
+                      let winnerScore = mh.winnerTeam === 0 ? mh.score0 : mh.score1;
+                      let loserScore = mh.winnerTeam === 0 ? mh.score1 : mh.score0;
+                      let item = document.createElement("div");
+                      item.textContent = "Partida " + mh.match + " - 🏆 " + winnerName + " - " + winnerScore + " x " + loserScore;
+                      item.style.padding = "4px 8px";
+                      item.style.background = isMyTeam ? "rgba(76, 175, 80, 0.1)" : "rgba(216, 67, 21, 0.1)";
+                      item.style.borderRadius = "4px";
+                      item.style.fontWeight = "500";
+                      item.style.color = isMyTeam ? "#2e7d32" : "#c62828";
+                      historyContainer.appendChild(item);
+                  });
+              } else {
+                  historyContainer.innerHTML = '<div style="color: #777; font-style: italic;">Nenhuma partida finalizada</div>';
+              }
+          }
+          
+          let sp = DOM.get("visualStockPile");
+          if (state.mode === 2 && state.stockCount > 0) {
+              sp.style.display = "block";
+              DOM.get("stockInfo").textContent = `Estoque: ${state.stockCount}`;
+          } else {
+              sp.style.display = "none";
+              DOM.get("stockInfo").textContent = state.mode === 4 ? "4 Jogadores" : "Estoque: 0";
+          }
+          
+          let b = DOM.get("buyBtn"), pb = DOM.get("passBtn"), pos = DOM.get("positionButtons");
+          if (!pos.classList.contains("active")) {
+              b.style.display = "block";
+              pb.style.display = "block";
+              
+              let canPlayAny = myPlayer.hand.some(p => {
+                 if (!state.table.length) return state.mustPlay66 ? (p.left === 6 && p.right === 6) : true;
+                 return p.left === state.table[0].left || p.right === state.table[0].left || 
+                        p.left === state.table[state.table.length-1].right || p.right === state.table[state.table.length-1].right;
+              });
+
+              b.disabled = !(myTurn && state.stockCount > 0 && !canPlayAny);
+              pb.disabled = !(myTurn && !canPlayAny && (state.mode === 4 || state.stockCount === 0));
+          }
+          
+          // Round end
+          if (state.roundWinner) {
+              let wPlayer = state.players.find(p => p && p.id === state.roundWinner);
+              let wName = wPlayer ? wPlayer.name : "Alguém";
+              let summary = state.roundSummary || {};
+              
+              let isMyTeamWinner = false;
+              if (summary.winnerTeam !== undefined) {
+                  isMyTeamWinner = (summary.winnerTeam === myTeam);
+              } else if (wPlayer) {
+                  isMyTeamWinner = (wPlayer.team === myTeam);
+              }
+
+              if (state.mode === 4) {
+                 if (isMyTeamWinner) {
+                     DOM.get("roundWinner").textContent = `🎉 Sua Dupla Venceu a Rodada!`;
+                 } else {
+                     DOM.get("roundWinner").textContent = `😢 A Dupla Adversária Venceu a Rodada!`;
+                 }
+              } else {
+                 if (wPlayer && wPlayer.isMe) {
+                     DOM.get("roundWinner").textContent = `🎉 Você Venceu a Rodada!`;
+                 } else {
+                     DOM.get("roundWinner").textContent = `😢 ${wName} Venceu a Rodada!`;
+                 }
+              }
+
+              let summaryBox = DOM.get("roundSummaryBox");
+              summaryBox.innerHTML = "";
+
+              // 1. Bonus details
+              let bonusDiv = document.createElement("div");
+              bonusDiv.style.cssText = "background: #f8f9fa; border: 1px solid #e9ecef; border-radius: 10px; padding: 10px; margin-bottom: 12px;";
+              
+              let typeTitle = summary.type === "fechado" ? "🔒 Jogo Fechado!" : `🎉 Batida por ${summary.winnerName || wName}`;
+              let bonusText = "";
+              if (summary.type === "fechado") {
+                  let team0Name = state.mode === 4 ? (myTeam === 0 ? "Sua Dupla" : "Dupla Adversária") : "Time 1";
+                  let team1Name = state.mode === 4 ? (myTeam === 1 ? "Sua Dupla" : "Dupla Adversária") : "Time 2";
+                  bonusText = `
+                    <div style="font-weight: bold; color: #2e7d32; font-size: 14px; margin-bottom: 6px;">${typeTitle}</div>
+                    <div>• Pontos restantes nas mãos:</div>
+                    <div style="margin-left: 10px; font-weight: 500;">
+                       - ${team0Name}: <strong>${summary.sum0 !== undefined ? summary.sum0 : 0} pts</strong><br/>
+                       - ${team1Name}: <strong>${summary.sum1 !== undefined ? summary.sum1 : 0} pts</strong>
+                    </div>
+                    <div style="margin-top: 6px; color: #d84315; font-weight: bold;">
+                       ⭐ Bônus concedido (Soma ÷ 5): +${summary.bonus || 0} pts para ${isMyTeamWinner ? (state.mode === 4 ? "Sua Dupla" : "Você") : (state.mode === 4 ? "A Dupla Adversária" : "O Adversário")}
+                    </div>
+                  `;
+              } else {
+                  bonusText = `
+                    <div style="font-weight: bold; color: #2e7d32; font-size: 14px; margin-bottom: 6px;">${typeTitle}</div>
+                    <div>• Soma dos pontos das peças dos adversários: <strong>${summary.opSum !== undefined ? summary.opSum : 0} pts</strong></div>
+                    <div style="margin-top: 4px; color: #d84315; font-weight: bold;">
+                       ⭐ Bônus por bater (Soma ÷ 5): +${summary.bonus || 0} pts para ${isMyTeamWinner ? (state.mode === 4 ? "Sua Dupla" : "Você") : (state.mode === 4 ? "A Dupla Adversária" : "O Adversário")}
+                    </div>
+                  `;
+              }
+              bonusDiv.innerHTML = bonusText;
+              summaryBox.appendChild(bonusDiv);
+
+              // 2. Revealed hands
+              let handsDiv = document.createElement("div");
+              handsDiv.style.cssText = "background: #f0f4f8; border: 1px solid #d0d7de; border-radius: 10px; padding: 10px; margin-bottom: 12px;";
+              handsDiv.innerHTML = `<div style="font-weight: bold; margin-bottom: 8px; color: #1565c0;">🔍 Mãos Restantes dos Jogadores:</div>`;
+
+              state.players.forEach(p => {
+                  if (!p) return;
+                  let pHand = p.hand || [];
+                  let handSum = pHand.reduce((acc, curr) => acc + (curr.left + curr.right), 0);
+                  
+                  let pRole = "";
+                  if (p.isMe) pRole = " (Você)";
+                  else if (state.mode === 4) {
+                      pRole = p.team === myTeam ? " (Seu Parceiro)" : " (Adversário)";
+                  } else {
+                      pRole = " (Adversário)";
+                  }
+
+                  let pCard = document.createElement("div");
+                  pCard.style.cssText = "background: white; border-radius: 6px; padding: 6px 10px; margin-bottom: 6px; border: 1px solid #e0e0e0;";
+                  
+                  let headerDiv = document.createElement("div");
+                  headerDiv.style.cssText = "display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; font-weight: bold; font-size: 12px;";
+                  headerDiv.innerHTML = `<span>${p.name}${pRole}</span> <span style="color: #666;">${pHand.length === 0 ? "Bateu (0 pts)" : handSum + " pts"}</span>`;
+                  pCard.appendChild(headerDiv);
+
+                  let tilesContainer = document.createElement("div");
+                  tilesContainer.style.cssText = "display: flex; flex-wrap: wrap; gap: 4px; align-items: center;";
+
+                  if (pHand.length === 0) {
+                      tilesContainer.innerHTML = `<span style="font-size: 11px; color: #2e7d32; font-style: italic;">Mão limpa!</span>`;
+                  } else {
+                      pHand.forEach(tile => {
+                          let tEl = createEl(tile);
+                          tEl.style.transform = "scale(0.42)";
+                          tEl.style.transformOrigin = "top left";
+                          tEl.style.marginRight = "-26px";
+                          tEl.style.marginBottom = "-53px";
+                          tEl.style.cursor = "default";
+                          
+                          let wrapper = document.createElement("div");
+                          wrapper.style.width = "20px";
+                          wrapper.style.height = "39px";
+                          wrapper.style.display = "inline-block";
+                          wrapper.style.overflow = "visible";
+                          wrapper.appendChild(tEl);
+                          tilesContainer.appendChild(wrapper);
+                      });
+                  }
+                  pCard.appendChild(tilesContainer);
+                  handsDiv.appendChild(pCard);
+              });
+
+              summaryBox.appendChild(handsDiv);
+
+              // 3. Final Game Score Check
+              if (state.teamScores[0] >= state.targetScore || state.teamScores[1] >= state.targetScore) {
+                  let winnerTeam = state.teamScores[0] >= state.targetScore ? 0 : 1;
+                  if (state.mode === 4) {
+                      DOM.get("roundWinner").textContent = winnerTeam === myTeam ? `🏆 Sua Dupla Venceu a Partida!` : `😢 A Dupla Adversária Venceu a Partida!`;
+                  } else {
+                      DOM.get("roundWinner").textContent = winnerTeam === myTeam ? `🏆 Você Venceu a Partida!` : `😢 Você Perdeu a Partida!`;
+                  }
+                  DOM.get("nextRoundBtn").textContent = "Nova Partida";
+                  confetti({ particleCount: 150, spread: 80, origin: { y: 0.6 }, zIndex: 10000 });
+              } else {
+                  DOM.get("nextRoundBtn").textContent = "Próxima Rodada";
+              }
+
+              DOM.get("roundEndOverlay").classList.add("active");
+          } else {
+              DOM.get("roundEndOverlay").classList.remove("active");
+          }
+      }
+    </script>
+  </body>
+</html>
